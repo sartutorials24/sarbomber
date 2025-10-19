@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phone Request Tester</title>
+<style>
+body {
+  font-family: "Segoe UI", sans-serif;
+  background: #0e0e10;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 30px;
+}
+.container {
+  background: #1a1a1d;
+  padding: 25px;
+  border-radius: 15px;
+  box-shadow: 0 0 15px rgba(255,255,255,0.1);
+  width: 90%;
+  max-width: 600px;
+}
+input, button {
+  padding: 10px;
+  border-radius: 8px;
+  border: none;
+  outline: none;
+  font-size: 16px;
+}
+input {
+  width: 70%;
+  background: #2a2a2d;
+  color: #fff;
+}
+button {
+  background: #007bff;
+  color: #fff;
+  cursor: pointer;
+  transition: 0.3s;
+}
+button:hover {
+  background: #0056b3;
+}
+.progress-bar {
+  background: #444;
+  border-radius: 8px;
+  height: 20px;
+  margin-top: 15px;
+  overflow: hidden;
+}
+.progress {
+  background: linear-gradient(90deg, #00ff88, #00b3ff);
+  height: 100%;
+  width: 0%;
+  transition: width 0.3s;
+}
+.log {
+  background: #111;
+  padding: 10px;
+  margin-top: 15px;
+  height: 200px;
+  overflow-y: auto;
+  border-radius: 8px;
+  font-family: monospace;
+  font-size: 13px;
+}
+.timer {
+  margin-top: 10px;
+  font-size: 16px;
+  color: #aaa;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>📱 Request Tester Dashboard</h2>
+  <input id="phone" placeholder="Enter phone number" type="text" />
+  <button onclick="startTest()">Start Test</button>
+  <div class="progress-bar"><div class="progress" id="progress"></div></div>
+  <div class="timer" id="timer">Waiting...</div>
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+async function startTest() {
+  const phone = document.getElementById("phone").value.trim();
+  if (!phone.match(/^[0-9]{8,}$/)) {
+    alert("Please enter a valid phone number.");
+    return;
+  }
+
+  const totalRequests = 10; // number of total requests
+  let completed = 0;
+  const logBox = document.getElementById("log");
+  const progress = document.getElementById("progress");
+  const timer = document.getElementById("timer");
+  logBox.innerHTML = "";
+  progress.style.width = "0%";
+
+  const startTime = Date.now();
+
+  async function sendOnce(i) {
+    try {
+      const res = await fetch(`backend.php?phone=${phone}`);
+      const data = await res.json();
+      completed++;
+      const pct = Math.round((completed / totalRequests) * 100);
+      progress.style.width = pct + "%";
+      timer.textContent = `Progress: ${pct}% (${completed}/${totalRequests})`;
+
+      const successCount = data.results.filter(r => r.status >= 200 && r.status < 300).length;
+      logBox.innerHTML += `#${i}: ✅ ${successCount}/${data.results.length} successful<br>`;
+      logBox.scrollTop = logBox.scrollHeight;
+    } catch (err) {
+      completed++;
+      logBox.innerHTML += `#${i}: ❌ Error: ${err.message}<br>`;
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+  }
+
+  // run concurrent batches of requests
+  const concurrency = 3;
+  let running = [];
+  for (let i = 1; i <= totalRequests; i++) {
+    const promise = sendOnce(i);
+    running.push(promise);
+    if (running.length >= concurrency) {
+      await Promise.race(running);
+      running = running.filter(p => !p.done);
+    }
+  }
+  await Promise.all(running);
+
+  const totalTime = Math.round((Date.now() - startTime) / 1000);
+  timer.textContent = `✅ Completed in ${totalTime}s`;
+  logBox.innerHTML += `<br>=== Test finished successfully ===<br>`;
+}
+</script>
+
+</body>
+</html>
